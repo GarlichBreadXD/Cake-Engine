@@ -1,0 +1,11 @@
+{
+  "name": "DemoPlatformer",
+  "version": "1.0",
+  "editor_mode": "Hybrid",
+  "window": {
+    "title": "Cake Platformer",
+    "width": 800,
+    "height": 600,
+    "fps": 60
+  }
+}

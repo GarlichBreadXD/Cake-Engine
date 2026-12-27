@@ -1,0 +1,71 @@
+-- A tiny platformer showing Cake sprites, a solid tilemap, gravity, input,
+-- coin collection, UI, sound, and opt-in touch controls.
+slice score = 0
+slice player = none
+slice coin = none
+slice world = [
+    ["air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air"],
+    ["air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air"],
+    ["air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air"],
+    ["air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air"],
+    ["air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air"],
+    ["air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air"],
+    ["air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air"],
+    ["air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air"],
+    ["air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air"],
+    ["air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air"],
+    ["air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air"],
+    ["air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air"],
+    ["air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air", "air"],
+    ["ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground"],
+    ["ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground"],
+    ["ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground"],
+    ["ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground"],
+    ["ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground"],
+    ["ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground", "ground"]
+]
+
+on_prep
+    window.open("Cake Platformer", 800, 600, 60)
+    window.bg_color("#171b2d")
+    tilemap.load(world, 32, {
+        "air": {"solid": false, "color": "#171b2d"},
+        "ground": {"solid": true, "color": "#526b54"}
+    })
+    physics.set_gravity(900)
+    player = sprite.create("assets/player.png", 96, 384, 30, 32)
+    player.solid = true
+    player.tag = "player"
+    coin = sprite.create("assets/coin.png", 400, 384, 24, 24)
+    coin.tag = "coin"
+    camera.follow(player, 0.08)
+end
+
+on_bake(dt)
+    player.vx = 0
+    if input.key_down("LEFT") or input.key_down("A") then
+        player.vx = -210
+        player.flip_x = true
+    elif input.key_down("RIGHT") or input.key_down("D") then
+        player.vx = 210
+        player.flip_x = false
+    end
+    if (input.key_pressed("SPACE") or input.key_pressed("UP") or touch.button("jump", "JUMP", 720, 510, 42)) and player.y >= 383 then
+        player.vy = -430
+    end
+    physics.apply(player, dt)
+    if coin.visible and collide.check(player, coin) then
+        score = score + 1
+        coin.visible = false
+        audio.play_sfx("assets/coin.wav", 0.7)
+    end
+end
+
+on_plate
+    draw.sprite(player)
+    if coin.visible then
+        draw.sprite(coin)
+    end
+    ui.text("Coins: " + score, 20, 18, 28, "#ffffff")
+    ui.bar(20, 54, 140, 14, score, 10, "#f3bd70", "#484b5c")
+end
