@@ -12,6 +12,7 @@ from cake_parser import (
     parse,
 )
 from cake_3d import Cake3D
+from cake_webcam import CakeWebcam
 from cake_net import CakeNet
 
 
@@ -308,6 +309,7 @@ class EngineRuntime:
     def api(self):
         self.network = CakeNet()
         self.world = Cake3D(self)
+        self.webcam = CakeWebcam(self)
         self.window = Namespace(open=self.window_open, bg_color=self.set_bg)
         self.camera = Namespace(follow=self.camera_follow, shake=self.camera_shake)
         self.sprite = Namespace(create=self.sprite_create, animate=self.sprite_animate)
@@ -331,6 +333,8 @@ class EngineRuntime:
             "input": self.input, "touch": self.touch,
             "three": Namespace(**{name: getattr(self.world, name) for name in (
                 "camera", "turn", "walk", "x", "z", "box", "render")}),
+            "webcam": Namespace(**{name: getattr(self.webcam, name) for name in (
+                "list", "open", "draw", "folder", "save", "close")}),
             "net": Namespace(**{name: getattr(self.network, name) for name in (
                 "host", "join", "send", "receive", "connected", "players", "my_ip", "close")}),
         }

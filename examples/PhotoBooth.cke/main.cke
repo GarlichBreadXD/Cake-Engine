@@ -1,0 +1,200 @@
+-- CAKE PHOTO BOOTH
+-- Photos are saved in Pictures/CakePhotoBooth/<your name>
+
+slice mode = "name"
+slice typed = []
+slice who = ""
+slice cams = []
+slice message = ""
+slice style = 0
+slice styles = ["Party", "Polaroid", "Film Strip", "Sweetheart"]
+slice timer = -1
+slice flash = 0
+
+recipe count(list)
+    slice all = list + [none]
+    slice n = 0
+    while all[n] != none
+        n = n + 1
+    end
+    serve n
+end
+
+recipe join_letters(list)
+    slice text = ""
+    slice i = 0
+    while i < count(list)
+        text = text + list[i]
+        i = i + 1
+    end
+    serve text
+end
+
+on_input(event)
+    if event.type != "KEYDOWN" then
+        serve none
+    end
+    if mode == "name" then
+        if event.key == "RETURN" then
+            if who != "" then
+                webcam.folder(who)
+                cams = webcam.list()
+                mode = "pick"
+                message = ""
+            end
+        elif event.key == "BACKSPACE" then
+            slice shorter = []
+            slice i = 0
+            while i < count(typed) - 1
+                shorter = shorter + [typed[i]]
+                i = i + 1
+            end
+            typed = shorter
+        elif event.unicode >= " " and count(typed) < 40 then
+            typed = typed + [event.unicode]
+        end
+        who = join_letters(typed)
+    elif mode == "pick" then
+        if event.key == "R" then
+            cams = webcam.list()
+        end
+        slice i = 0
+        while i < count(cams) and i < 9
+            if event.unicode == "" + (i + 1) then
+                if webcam.open(i) then
+                    mode = "booth"
+                    message = ""
+                else
+                    message = "Could not open that camera. Is another app using it?"
+                end
+            end
+            i = i + 1
+        end
+    elif timer < 0 then
+        if event.key == "SPACE" then
+            timer = 3
+        elif event.key == "RIGHT" then
+            style = (style + 1) % 4
+        elif event.key == "LEFT" then
+            style = (style + 3) % 4
+        elif event.key == "C" then
+            webcam.close()
+            cams = webcam.list()
+            mode = "pick"
+        elif event.key == "N" then
+            webcam.close()
+            typed = []
+            who = ""
+            message = ""
+            mode = "name"
+        end
+    end
+end
+
+recipe heart(x, y, size, color)
+    draw.circle(x - size / 2, y, size * 0.6, color)
+    draw.circle(x + size / 2, y, size * 0.6, color)
+    draw.circle(x, y + size * 0.55, size * 0.6, color)
+end
+
+-- the photo area is x 130..770, y 20..540
+recipe frame()
+    slice i = 0
+    if style == 0 then
+        draw.rect(130, 20, 640, 520, "#3b2a63")
+        slice colors = ["#f9c74f", "#f5bde6", "#8bd5ca", "#f5a97f"]
+        while i < 60
+            slice c = colors[i % 4]
+            draw.circle(135 + (i * 97) % 630, 25 + (i * 13) % 30, 4 + i % 4, c)
+            draw.rect(135 + (i * 61) % 625, 480 + (i * 29) % 50, 9, 9, c)
+            draw.circle(140 + (i % 2) * 620, 25 + (i * 53) % 510, 5, c)
+            i = i + 1
+        end
+        webcam.draw(160, 65, 580, 405)
+        ui.text("PARTY TIME!", 345, 495, 46, "#ffffff")
+    elif style == 1 then
+        draw.rect(130, 20, 640, 520, "#fbf6ec")
+        webcam.draw(160, 50, 580, 390)
+        draw.rect(390, 28, 120, 34, "#e8d59a")
+        ui.text(who, 170, 468, 44, "#3b2340")
+        ui.text("Cake Booth", 580, 495, 32, "#9a7f8f")
+    elif style == 2 then
+        draw.rect(130, 20, 640, 520, "#111111")
+        while i < 14
+            draw.rect(145 + i * 45, 32, 22, 26, "#eeeeee")
+            draw.rect(145 + i * 45, 502, 22, 26, "#eeeeee")
+            i = i + 1
+        end
+        webcam.draw(145, 72, 610, 416)
+    else
+        draw.rect(130, 20, 640, 520, "#f7b6d2")
+        webcam.draw(175, 65, 550, 410)
+        while i < 9
+            heart(165 + i * 72, 38, 14, "#e5446d")
+            i = i + 1
+        end
+        heart(152, 200, 16, "#ffffff")
+        heart(748, 340, 16, "#ffffff")
+        ui.text("Sweet Memories", 320, 495, 46, "#8a1c46")
+    end
+end
+
+on_prep
+    window.open("Cake Photo Booth", 900, 640, 30)
+    window.bg_color("#1e1e2e")
+end
+
+on_bake(dt)
+    flash = flash - dt
+    if timer >= 0 then
+        timer = timer - dt
+    end
+end
+
+on_plate
+    if mode == "name" then
+        ui.text("CAKE PHOTO BOOTH", 210, 150, 64, "#f5bde6")
+        ui.text("Type your name or email, then press Enter", 205, 260, 32, "#ffffff")
+        draw.rect(200, 320, 500, 56, "#363a4f")
+        ui.text(who + "|", 215, 335, 34, "#ffffff")
+    elif mode == "pick" then
+        ui.text("Pick a camera (press its number)", 180, 100, 44, "#ffffff")
+        slice i = 0
+        while i < count(cams) and i < 9
+            ui.text((i + 1) + ".  " + cams[i], 200, 190 + i * 46, 34, "#8bd5ca")
+            i = i + 1
+        end
+        if count(cams) == 0 then
+            ui.text("No camera found. Plug one in and press R.", 190, 200, 32, "#f5a97f")
+        end
+        ui.text(message, 120, 600, 28, "#f5a97f")
+    else
+        frame()
+        -- save BEFORE drawing the countdown, so it is not in the photo
+        if timer < 0 and timer > -1 then
+            slice file = webcam.save(who, 130, 20, 640, 520)
+            timer = -1
+            flash = 0.25
+            if file == "" then
+                message = "Could not save the photo"
+            else
+                message = "Saved in Pictures/CakePhotoBooth"
+            end
+        end
+        if timer >= 0 then
+            slice number = "1"
+            if timer > 2 then
+                number = "3"
+            elif timer > 1 then
+                number = "2"
+            end
+            ui.text(number, 425, 220, 160, "#ffffff")
+        end
+        if flash > 0 then
+            draw.rect(130, 20, 640, 520, "#ffffff")
+        end
+        ui.text("SPACE: photo    Left/Right: " + styles[style], 130, 560, 30, "#ffffff")
+        ui.text("C: change camera    N: next person", 130, 592, 26, "#a5adcb")
+        ui.text(message, 510, 592, 24, "#8bd5ca")
+    end
+end
