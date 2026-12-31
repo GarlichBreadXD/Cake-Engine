@@ -1,0 +1,211 @@
+-- TETRIS in Cake
+-- Arrows: move / rotate / soft drop.  Space: hard drop.  R: restart
+
+slice shapes = [
+    [[0,1],[1,1],[2,1],[3,1]],
+    [[0,0],[1,0],[0,1],[1,1]],
+    [[1,0],[0,1],[1,1],[2,1]],
+    [[1,0],[2,0],[0,1],[1,1]],
+    [[0,0],[1,0],[1,1],[2,1]],
+    [[0,0],[0,1],[1,1],[2,1]],
+    [[2,0],[0,1],[1,1],[2,1]]
+]
+slice sizes = [4, 2, 3, 3, 3, 3, 3]
+slice colors = ["#22d3ee", "#facc15", "#c084fc", "#4ade80", "#f87171", "#60a5fa", "#fb923c"]
+
+slice board = []
+slice piece = []
+slice kind = 0
+slice px = 3
+slice py = 0
+slice score = 0
+slice lines = 0
+slice timer = 0
+slice seed = 7
+slice over = false
+
+recipe random_kind()
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    serve (seed // 65536) % 7
+end
+
+recipe fits(shape, ox, oy)
+    slice i = 0
+    while i < 4
+        slice cx = ox + shape[i][0]
+        slice cy = oy + shape[i][1]
+        if cx < 0 or cx > 9 or cy > 19 then
+            serve false
+        end
+        if board[cy * 10 + cx] != "" then
+            serve false
+        end
+        i = i + 1
+    end
+    serve true
+end
+
+recipe spawn()
+    kind = random_kind()
+    piece = shapes[kind]
+    px = 3
+    py = 0
+    if not fits(piece, px, py) then
+        over = true
+    end
+end
+
+recipe reset()
+    board = []
+    repeat 200 times
+        board = board + [""]
+    end
+    score = 0
+    lines = 0
+    timer = 0
+    over = false
+    spawn()
+end
+
+recipe clear_lines()
+    slice kept = []
+    slice cleared = 0
+    slice r = 0
+    while r < 20
+        slice row = []
+        slice full = true
+        slice c = 0
+        while c < 10
+            slice cell = board[r * 10 + c]
+            row = row + [cell]
+            if cell == "" then
+                full = false
+            end
+            c = c + 1
+        end
+        if full then
+            cleared = cleared + 1
+        else
+            kept = kept + row
+        end
+        r = r + 1
+    end
+    repeat cleared * 10 times
+        kept = [""] + kept
+    end
+    board = kept
+    lines = lines + cleared
+    score = score + cleared * cleared * 100
+end
+
+recipe lock()
+    slice i = 0
+    while i < 4
+        board[(py + piece[i][1]) * 10 + px + piece[i][0]] = colors[kind]
+        i = i + 1
+    end
+    clear_lines()
+    spawn()
+end
+
+recipe rotate()
+    slice n = sizes[kind]
+    slice turned = []
+    slice i = 0
+    while i < 4
+        turned = turned + [[n - 1 - piece[i][1], piece[i][0]]]
+        i = i + 1
+    end
+    -- try in place, then nudge away from walls
+    slice kicks = [0, -1, 1, -2, 2]
+    slice k = 0
+    while k < 5
+        if fits(turned, px + kicks[k], py) then
+            piece = turned
+            px = px + kicks[k]
+            break
+        end
+        k = k + 1
+    end
+end
+
+recipe block(c, r, color)
+    draw.rect(51 + c * 28, 21 + r * 28, 26, 26, color)
+end
+
+on_prep
+    window.open("Cake Tetris", 560, 600, 60)
+    window.bg_color("#181926")
+    reset()
+end
+
+on_bake(dt)
+    seed = seed + 1
+    if over then
+        if input.key_pressed("R") then
+            reset()
+        end
+        serve none
+    end
+
+    if input.key_pressed("LEFT") and fits(piece, px - 1, py) then
+        px = px - 1
+    end
+    if input.key_pressed("RIGHT") and fits(piece, px + 1, py) then
+        px = px + 1
+    end
+    if input.key_pressed("UP") then
+        rotate()
+    end
+    if input.key_pressed("SPACE") then
+        while fits(piece, px, py + 1)
+            py = py + 1
+        end
+        lock()
+        timer = 0
+        serve none
+    end
+
+    -- gravity gets faster as you clear lines
+    slice delay = 0.6 - (lines // 10) * 0.05
+    if delay < 0.1 then
+        delay = 0.1
+    end
+    if input.key_down("DOWN") then
+        delay = 0.05
+    end
+    timer = timer + dt
+    if timer >= delay then
+        timer = 0
+        if fits(piece, px, py + 1) then
+            py = py + 1
+        else
+            lock()
+        end
+    end
+end
+
+on_plate
+    draw.rect(50, 20, 280, 560, "#11111b")
+    slice i = 0
+    while i < 200
+        if board[i] != "" then
+            block(i % 10, i // 10, board[i])
+        end
+        i = i + 1
+    end
+    i = 0
+    while i < 4
+        block(px + piece[i][0], py + piece[i][1], colors[kind])
+        i = i + 1
+    end
+
+    ui.text("Score: " + score, 360, 40, 36, "#ffffff")
+    ui.text("Lines: " + lines, 360, 80, 36, "#ffffff")
+    ui.text("Arrows: move/turn", 360, 160, 24, "#a5adcb")
+    ui.text("Space: drop", 360, 190, 24, "#a5adcb")
+    if over then
+        ui.text("GAME OVER", 100, 260, 44, "#ffffff")
+        ui.text("Press R", 145, 310, 32, "#ffffff")
+    end
+end

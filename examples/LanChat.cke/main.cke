@@ -1,0 +1,110 @@
+-- LAN CHAT
+-- Press Enter on an empty box to host, or type the host's IP to join.
+
+slice typed = []
+slice draft = ""
+slice messages = []
+slice mode = "menu"
+slice status = ""
+slice name = "Guest"
+
+recipe count(list)
+    slice all = list + [none]
+    slice n = 0
+    while all[n] != none
+        n = n + 1
+    end
+    serve n
+end
+
+recipe rebuild()
+    draft = ""
+    slice i = 0
+    while i < count(typed)
+        draft = draft + typed[i]
+        i = i + 1
+    end
+end
+
+recipe submit()
+    if mode == "menu" then
+        if draft == "" then
+            if net.host() then
+                mode = "chat"
+                name = "Host"
+                status = "Friends can join with: " + net.my_ip()
+            else
+                status = "Could not host"
+            end
+        elif net.join(draft) then
+            mode = "chat"
+            status = "Connected to " + draft
+        else
+            status = "Could not connect"
+        end
+    elif draft != "" then
+        slice line = name + ": " + draft
+        messages = messages + [line]
+        net.send(line)
+    end
+    typed = []
+    draft = ""
+end
+
+on_input(event)
+    if event.type != "KEYDOWN" then
+        serve none
+    end
+    if event.key == "RETURN" then
+        submit()
+    elif event.key == "BACKSPACE" then
+        slice shorter = []
+        slice i = 0
+        while i < count(typed) - 1
+            shorter = shorter + [typed[i]]
+            i = i + 1
+        end
+        typed = shorter
+        rebuild()
+    elif event.unicode >= " " and count(typed) < 60 then
+        typed = typed + [event.unicode]
+        rebuild()
+    end
+end
+
+on_prep
+    window.open("LAN Chat", 800, 600, 60)
+    window.bg_color("#1e1e2e")
+end
+
+on_bake(dt)
+    if mode == "chat" then
+        slice line = net.receive()
+        if line != none then
+            messages = messages + [line]
+        end
+        if not net.connected() then
+            status = "Disconnected"
+        end
+    end
+end
+
+on_plate
+    ui.text(status, 20, 16, 30, "#f5a97f")
+    if mode == "menu" then
+        ui.text("Enter = host.  Or type an IP and press Enter to join.", 20, 250, 30, "#ffffff")
+    end
+    slice n = count(messages)
+    slice i = 0
+    if n > 13 then
+        i = n - 13
+    end
+    slice y = 60
+    while i < n
+        ui.text(messages[i], 20, y, 28, "#ffffff")
+        y = y + 34
+        i = i + 1
+    end
+    draw.rect(16, 540, 768, 44, "#363a4f")
+    ui.text(draft + "|", 28, 553, 28, "#ffffff")
+end

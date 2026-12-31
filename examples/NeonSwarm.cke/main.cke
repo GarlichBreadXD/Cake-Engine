@@ -1,0 +1,358 @@
+-- NEON SWARM
+-- WASD / arrows: fly.  Space: dash.  Guns auto-aim.
+-- 1 2 3: pick upgrade.  R: restart.
+
+slice dirs = [[1,0],[0.92,0.38],[0.71,0.71],[0.38,0.92],[0,1],[-0.38,0.92],[-0.71,0.71],[-0.92,0.38],[-1,0],[-0.92,-0.38],[-0.71,-0.71],[-0.38,-0.92],[0,-1],[0.38,-0.92],[0.71,-0.71],[0.92,-0.38]]
+slice stars = []
+slice seed = 99
+
+slice me = {}
+slice foes = []
+slice shots = []
+slice sparks = []
+slice wave = 0
+slice score = 0
+slice combo = 0
+slice combo_time = 0
+slice to_spawn = 0
+slice spawn_timer = 0
+slice state = "play"
+
+recipe rand(n)
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    serve (seed // 65536) % n
+end
+
+recipe burst(x, y, color, count)
+    repeat count times
+        if true then
+            slice d = dirs[rand(16)]
+            slice s = 60 + rand(260)
+            sparks = sparks + [{"x": x, "y": y, "vx": d[0] * s, "vy": d[1] * s, "life": 0.3 + rand(40) / 100, "color": color}]
+        end
+    end
+end
+
+recipe add_foe(boss)
+    slice x = rand(900)
+    slice y = -30
+    if rand(2) == 0 then
+        y = 630
+    end
+    slice f = {"x": x, "y": y, "r": 11, "hp": 1 + wave // 3, "speed": 70 + rand(50) + wave * 4, "color": "#ff4d8d", "boss": boss}
+    if not boss and wave > 2 and rand(5) == 0 then
+        f.r = 18
+        f.hp = f.hp * 3
+        f.speed = 55
+        f.color = "#ffb347"
+    end
+    if boss then
+        f.r = 46
+        f.hp = wave * 16
+        f.speed = 45
+        f.color = "#b967ff"
+    end
+    f.max = f.hp
+    foes = foes + [f]
+end
+
+recipe next_wave()
+    wave = wave + 1
+    to_spawn = 6 + wave * 3
+    state = "play"
+    if wave % 5 == 0 then
+        add_foe(true)
+    end
+end
+
+recipe reset()
+    me = {"x": 450, "y": 300, "hp": 5, "max": 5, "speed": 250, "rate": 0.28, "guns": 1, "cool": 0, "dash": 0, "safe": 1, "fx": 1, "fy": 0}
+    foes = []
+    shots = []
+    sparks = []
+    wave = 0
+    score = 0
+    combo = 0
+    next_wave()
+end
+
+-- returns the closest enemy, or none
+recipe nearest()
+    slice best = none
+    slice dist = 99999999
+    slice i = 0
+    while i < len_foes
+        slice f = foes[i]
+        slice d = (f.x - me.x) ** 2 + (f.y - me.y) ** 2
+        if d < dist then
+            dist = d
+            best = f
+        end
+        i = i + 1
+    end
+    serve best
+end
+
+slice len_foes = 0
+slice end_mark = {"stop": true}
+
+recipe count(list)
+    slice n = 0
+    slice all = list + [end_mark]
+    while all[n] != end_mark
+        n = n + 1
+    end
+    serve n
+end
+
+recipe fire()
+    slice t = nearest()
+    if t == none then
+        serve none
+    end
+    slice dx = t.x - me.x
+    slice dy = t.y - me.y
+    slice d = (dx * dx + dy * dy) ** 0.5 + 0.01
+    slice g = 0
+    while g < me.guns
+        slice spread = (g - (me.guns - 1) / 2) * 0.16
+        shots = shots + [{"x": me.x, "y": me.y, "vx": (dx / d - dy / d * spread) * 650, "vy": (dy / d + dx / d * spread) * 650, "life": 1.2}]
+        g = g + 1
+    end
+    me.cool = me.rate
+end
+
+recipe move_player(dt)
+    slice mx = 0
+    slice my = 0
+    if input.key_down("A") or input.key_down("LEFT") then
+        mx = -1
+    end
+    if input.key_down("D") or input.key_down("RIGHT") then
+        mx = mx + 1
+    end
+    if input.key_down("W") or input.key_down("UP") then
+        my = -1
+    end
+    if input.key_down("S") or input.key_down("DOWN") then
+        my = my + 1
+    end
+    if mx != 0 or my != 0 then
+        slice d = (mx * mx + my * my) ** 0.5
+        me.fx = mx / d
+        me.fy = my / d
+        me.x = me.x + me.fx * me.speed * dt
+        me.y = me.y + me.fy * me.speed * dt
+    end
+    if input.key_pressed("SPACE") and me.dash <= 0 then
+        burst(me.x, me.y, "#5ef2ff", 14)
+        me.x = me.x + me.fx * 130
+        me.y = me.y + me.fy * 130
+        me.dash = 1.5
+        me.safe = 0.35
+    end
+    if me.x < 15 then
+        me.x = 15
+    elif me.x > 885 then
+        me.x = 885
+    end
+    if me.y < 15 then
+        me.y = 15
+    elif me.y > 585 then
+        me.y = 585
+    end
+end
+
+recipe update_world(dt)
+    slice alive = []
+    slice i = 0
+    slice n = count(shots)
+    while i < n
+        slice s = shots[i]
+        s.x = s.x + s.vx * dt
+        s.y = s.y + s.vy * dt
+        s.life = s.life - dt
+        slice j = 0
+        while j < len_foes
+            slice f = foes[j]
+            if f.hp > 0 and (s.x - f.x) ** 2 + (s.y - f.y) ** 2 < (f.r + 4) ** 2 then
+                f.hp = f.hp - 1
+                s.life = 0
+                burst(s.x, s.y, f.color, 2)
+                break
+            end
+            j = j + 1
+        end
+        if s.life > 0 then
+            alive = alive + [s]
+        end
+        i = i + 1
+    end
+    shots = alive
+
+    alive = []
+    i = 0
+    while i < len_foes
+        slice f = foes[i]
+        if f.hp <= 0 then
+            combo = combo + 1
+            combo_time = 2
+            score = score + 10 * combo
+            burst(f.x, f.y, f.color, 10)
+            if f.boss then
+                burst(f.x, f.y, "#ffffff", 50)
+                camera.shake(14, 0.6)
+                me.hp = me.max
+            end
+        else
+            slice dx = me.x - f.x
+            slice dy = me.y - f.y
+            slice d = (dx * dx + dy * dy) ** 0.5 + 0.01
+            f.x = f.x + dx / d * f.speed * dt
+            f.y = f.y + dy / d * f.speed * dt
+            if d < f.r + 11 and me.safe <= 0 then
+                me.hp = me.hp - 1
+                me.safe = 1.2
+                combo = 0
+                camera.shake(10, 0.3)
+                burst(me.x, me.y, "#ffffff", 20)
+            end
+            alive = alive + [f]
+        end
+        i = i + 1
+    end
+    foes = alive
+    len_foes = count(foes)
+end
+
+recipe update_sparks(dt)
+    slice alive = []
+    slice i = 0
+    slice n = count(sparks)
+    slice kept = 0
+    while i < n
+        slice p = sparks[i]
+        p.x = p.x + p.vx * dt
+        p.y = p.y + p.vy * dt
+        p.life = p.life - dt
+        if p.life > 0 and kept < 90 then
+            alive = alive + [p]
+            kept = kept + 1
+        end
+        i = i + 1
+    end
+    sparks = alive
+end
+
+on_prep
+    window.open("NEON SWARM", 900, 600, 60)
+    window.bg_color("#0b0b17")
+    repeat 50 times
+        stars = stars + [[rand(900), rand(600), 1 + rand(2)]]
+    end
+    reset()
+end
+
+on_bake(dt)
+    update_sparks(dt)
+    if state == "dead" then
+        if input.key_pressed("R") then
+            reset()
+        end
+        serve none
+    end
+    if state == "upgrade" then
+        if input.key_pressed("1") and me.guns < 5 then
+            me.guns = me.guns + 1
+            next_wave()
+        elif input.key_pressed("2") then
+            me.rate = me.rate * 0.8
+            next_wave()
+        elif input.key_pressed("3") then
+            me.max = me.max + 1
+            me.hp = me.max
+            me.speed = me.speed + 20
+            next_wave()
+        end
+        serve none
+    end
+
+    me.cool = me.cool - dt
+    me.dash = me.dash - dt
+    me.safe = me.safe - dt
+    combo_time = combo_time - dt
+    if combo_time <= 0 then
+        combo = 0
+    end
+    spawn_timer = spawn_timer - dt
+    len_foes = count(foes)
+    if to_spawn > 0 and spawn_timer <= 0 and len_foes < 25 then
+        add_foe(false)
+        to_spawn = to_spawn - 1
+        spawn_timer = 0.45
+        len_foes = len_foes + 1
+    end
+    move_player(dt)
+    if me.cool <= 0 then
+        fire()
+    end
+    update_world(dt)
+    if me.hp <= 0 then
+        state = "dead"
+    elif to_spawn == 0 and len_foes == 0 then
+        state = "upgrade"
+    end
+end
+
+on_plate
+    slice i = 0
+    while i < 50
+        draw.circle(stars[i][0], stars[i][1], stars[i][2], "#3b3b5c")
+        i = i + 1
+    end
+    i = 0
+    slice n = count(sparks)
+    while i < n
+        draw.circle(sparks[i].x, sparks[i].y, 1 + sparks[i].life * 5, sparks[i].color)
+        i = i + 1
+    end
+    i = 0
+    n = count(shots)
+    while i < n
+        draw.circle(shots[i].x, shots[i].y, 4, "#fff275")
+        i = i + 1
+    end
+    i = 0
+    n = count(foes)
+    while i < n
+        slice f = foes[i]
+        draw.circle(f.x, f.y, f.r, f.color)
+        draw.circle(f.x, f.y, f.r * 0.55, "#0b0b17")
+        if f.boss then
+            ui.bar(250, 565, 400, 14, f.hp, f.max, "#b967ff", "#2a2a44")
+        end
+        i = i + 1
+    end
+    if state != "dead" then
+        draw.circle(me.x, me.y, 15, "#5ef2ff")
+        draw.circle(me.x + me.fx * 6, me.y + me.fy * 6, 6, "#ffffff")
+    end
+
+    ui.text("WAVE " + wave, 20, 16, 34, "#ffffff")
+    ui.text("SCORE " + score, 740, 16, 30, "#ffffff")
+    ui.bar(20, 52, 180, 12, me.hp, me.max, "#ff4d8d", "#2a2a44")
+    ui.bar(20, 70, 180, 6, 1.5 - me.dash, 1.5, "#5ef2ff", "#2a2a44")
+    if combo > 1 then
+        ui.text("x" + combo + " COMBO", 390, 20, 34, "#fff275")
+    end
+    if state == "upgrade" then
+        ui.text("WAVE CLEAR! Pick an upgrade", 240, 200, 40, "#ffffff")
+        ui.text("1  Extra gun (max 5)", 330, 265, 32, "#fff275")
+        ui.text("2  Faster firing", 330, 305, 32, "#5ef2ff")
+        ui.text("3  More health and speed", 330, 345, 32, "#ff4d8d")
+    end
+    if state == "dead" then
+        ui.text("GAME OVER", 310, 240, 70, "#ff4d8d")
+        ui.text("Press R to try again", 335, 310, 32, "#ffffff")
+    end
+end

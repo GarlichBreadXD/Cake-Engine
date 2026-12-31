@@ -1,0 +1,52 @@
+-- CUBE HUNT (3D).  W/S walk, A/D turn.  Collect the gold cubes.
+slice gems = [[0, 8], [-7, 14], [9, 18], [-10, 4], [6, -8]]
+slice taken = [false, false, false, false, false]
+slice score = 0
+
+on_prep
+    window.open("Cube Hunt", 900, 600, 60)
+    window.bg_color("#1e2030")
+    three.camera(0, 1.5, 0, 0)
+end
+
+on_bake(dt)
+    if input.key_down("A") then
+        three.turn(-100 * dt)
+    end
+    if input.key_down("D") then
+        three.turn(100 * dt)
+    end
+    if input.key_down("W") then
+        three.walk(6 * dt)
+    end
+    if input.key_down("S") then
+        three.walk(-6 * dt)
+    end
+    slice i = 0
+    while i < 5
+        slice dx = gems[i][0] - three.x()
+        slice dz = gems[i][1] - three.z()
+        if not taken[i] and dx * dx + dz * dz < 2 then
+            taken[i] = true
+            score = score + 1
+        end
+        i = i + 1
+    end
+end
+
+on_plate
+    draw.rect(0, 300, 900, 300, "#363a4f")
+    slice i = 0
+    while i < 5
+        if not taken[i] then
+            three.box(gems[i][0], 0.8, gems[i][1], 1, 1, 1, "#f9c74f")
+        end
+        three.box(-14 + i * 7, 2, 24, 2, 4, 2, "#c6a0f6")
+        i = i + 1
+    end
+    three.render()
+    ui.text("Cubes: " + score + " / 5", 20, 20, 36, "#ffffff")
+    if score == 5 then
+        ui.text("YOU WIN!", 340, 250, 70, "#ffffff")
+    end
+end

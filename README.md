@@ -76,12 +76,28 @@ or leave it unset for AABB collision.
 
 ## Project workspace
 
-`DemoPlatformer.cke/` is a complete sample project with a tilemap, player and
-coin sprites, gravity, jumping, score UI, and a coin sound effect. The editor
-offers Code Only, 2D Grid, and Hybrid layouts. Scene placements are emitted as
-ordinary Cake source, not visual programming blocks. Use **Import Assets**,
-**Bake & Run (F5)**, or **Export Final Product** in the workspace. The Windows
-file association setting writes only under the current user's registry hive.
+`DemoPlatformer.cke/` is a sample platformer. More games are in `examples/`
+(3D cube hunt, Tetris, a survival shooter and LAN chat):
+
+```sh
+python main.py examples/CubeHunt3D.cke
+```
+
+Use **Import Assets**, **Run (F5)** or **Export Final Product** in the editor.
+The Windows file association setting writes only under the current user's
+registry hive.
+
+## Basic 3D
+
+`three.camera(x, y, z, yaw)`, `three.turn(degrees)`, `three.walk(forward, sideways)`,
+`three.x()`, `three.z()`, `three.box(x, y, z, width, height, depth, color)` and
+`three.render()`. Boxes only: no models, textures or physics.
+
+## Local multiplayer
+
+`net.host()`, `net.join(ip)`, `net.send(value)`, `net.receive()`, `net.connected()`,
+`net.players()`, `net.my_ip()` and `net.close()`. For trusted local networks only:
+there is no password or encryption.
 
 Run the focused standard-library tests with:
 

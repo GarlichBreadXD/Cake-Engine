@@ -1,0 +1,11 @@
+{
+  "name": "Tetris",
+  "version": "1.0",
+  "editor_mode": "Code Only",
+  "window": {
+    "title": "Tetris",
+    "width": 800,
+    "height": 600,
+    "fps": 60
+  }
+}

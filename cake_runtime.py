@@ -11,6 +11,8 @@ from cake_parser import (
     If, Index, ListExpr, Literal, Name, Repeat, Serve, Unary, While, Hook,
     parse,
 )
+from cake_3d import Cake3D
+from cake_net import CakeNet
 
 
 class CakeRuntimeError(RuntimeError):
@@ -304,6 +306,8 @@ class EngineRuntime:
         self.buttons = {}
 
     def api(self):
+        self.network = CakeNet()
+        self.world = Cake3D(self)
         self.window = Namespace(open=self.window_open, bg_color=self.set_bg)
         self.camera = Namespace(follow=self.camera_follow, shake=self.camera_shake)
         self.sprite = Namespace(create=self.sprite_create, animate=self.sprite_animate)
@@ -325,6 +329,10 @@ class EngineRuntime:
             "tilemap": self.tilemap_api, "draw": self.draw, "physics": self.physics,
             "collide": self.collide, "audio": self.audio, "ui": self.ui,
             "input": self.input, "touch": self.touch,
+            "three": Namespace(**{name: getattr(self.world, name) for name in (
+                "camera", "turn", "walk", "x", "z", "box", "render")}),
+            "net": Namespace(**{name: getattr(self.network, name) for name in (
+                "host", "join", "send", "receive", "connected", "players", "my_ip", "close")}),
         }
 
     def window_open(self, title="Cake Game", width=800, height=600, fps=60):

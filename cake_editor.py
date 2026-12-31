@@ -15,8 +15,28 @@ from cake_archive import (
 from cake_parser import CakeSyntaxError, parse
 
 
-MODES = ("Code Only", "2D Grid", "Hybrid")
 ASSET_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".wav", ".mp3", ".ogg")
+
+
+BG, PANEL, FIELD, FG, ACCENT = "#181926", "#24273a", "#1e2030", "#e4e4ed", "#f5a97f"
+CODE_FONT = ("Consolas", 12)
+
+
+def apply_theme(root):
+    style = ttk.Style(root)
+    style.theme_use("clam")
+    root.configure(background=BG)
+    root.option_add("*TCombobox*Listbox.background", FIELD)
+    root.option_add("*TCombobox*Listbox.foreground", FG)
+    style.configure(".", background=BG, foreground=FG, fieldbackground=FIELD, bordercolor=PANEL,
+                    lightcolor=PANEL, darkcolor=PANEL, troughcolor=BG, insertcolor=FG,
+                    arrowcolor=FG, font=("Segoe UI", 10))
+    style.configure("TButton", background=PANEL, padding=(14, 7), relief="flat")
+    style.map("TButton", background=[("active", "#363a4f")])
+    style.configure("Accent.TButton", background=ACCENT, foreground=BG)
+    style.map("Accent.TButton", background=[("active", "#f7bd9d")])
+    style.map("TCombobox", fieldbackground=[("readonly", FIELD)], foreground=[("readonly", FG)])
+    style.map("TCheckbutton", background=[("active", BG)])
 
 
 class CakeEditor:
@@ -24,12 +44,17 @@ class CakeEditor:
         self.root = root
         self.run_callback = run_callback
         self.project = None
-        self.mode = tk.StringVar(value="Code Only")
-        self._scene_counter = 0
         self._highlight_job = None
         self.root.title("Cake Engine - Project Hub")
         self.root.geometry("1100x740")
+        apply_theme(root)
+        root.bind("<Control-s>", lambda _e: self.save())
+        root.bind("<F5>", lambda _e: self.bake_run())
+        root.bind("<Control-o>", lambda _e: self.open_file())
         self._build_hub()
+
+    def open_demo(self):
+        self._open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "DemoPlatformer.cke"))
 
     def _build_hub(self):
         for child in self.root.winfo_children():
@@ -39,7 +64,8 @@ class CakeEditor:
         container.pack(fill="both", expand=True)
         ttk.Label(container, text="Cake Engine", font=("TkDefaultFont", 28, "bold")).pack(anchor="w")
         ttk.Label(container, text="A small 2D engine, baked with Cake.", font=("TkDefaultFont", 12)).pack(anchor="w", pady=(2, 28))
-        ttk.Button(container, text="Create New Project", command=self.create_new).pack(fill="x", pady=5)
+        ttk.Button(container, text="+  New Project", style="Accent.TButton", command=self.create_new).pack(fill="x", pady=5)
+        ttk.Button(container, text="Try the Demo Platformer", command=self.open_demo).pack(fill="x", pady=5)
         ttk.Button(container, text="Open Existing .cke Project", command=self.open_file).pack(fill="x", pady=5)
         ttk.Button(container, text="Open Project Folder", command=self.open_folder).pack(fill="x", pady=5)
         ttk.Button(container, text="Associate .cke & .cake Files on Windows", command=self.associate_files).pack(fill="x", pady=(22, 5))
@@ -49,16 +75,7 @@ class CakeEditor:
         name = simpledialog.askstring("New Project", "Project name:", parent=self.root)
         if name is None:
             return
-        version = simpledialog.askstring("New Project", "Version:", initialvalue="0.1.0", parent=self.root)
-        if version is None:
-            return
-        mode = simpledialog.askstring("New Project", "Editor mode (Code Only, 2D Grid, Hybrid):", initialvalue="Code Only", parent=self.root)
-        if mode is None:
-            return
-        mode = next((choice for choice in MODES if choice.lower() == mode.strip().lower()), None)
-        if not mode:
-            messagebox.showerror("Invalid Mode", "Choose Code Only, 2D Grid, or Hybrid.", parent=self.root)
-            return
+        version, mode = "0.1.0", "Code Only"
         parent = filedialog.askdirectory(parent=self.root, title="Choose project location")
         if not parent:
             return
@@ -88,7 +105,6 @@ class CakeEditor:
         if self.project and self.project is not project:
             self.project.close()
         self.project = project
-        self.mode.set(project.metadata.get("editor_mode", "Code Only"))
         self._build_workspace()
 
     def _build_workspace(self):
@@ -99,37 +115,26 @@ class CakeEditor:
         toolbar = ttk.Frame(self.root, padding=(8, 6))
         toolbar.pack(fill="x")
         ttk.Button(toolbar, text="Hub", command=self._back_to_hub).pack(side="left")
-        ttk.Button(toolbar, text="Save", command=self.save).pack(side="left", padx=(8, 0))
+        ttk.Button(toolbar, text="Save  Ctrl+S", command=self.save).pack(side="left", padx=(8, 0))
         ttk.Button(toolbar, text="Import Assets", command=self.import_assets).pack(side="left", padx=8)
         ttk.Button(toolbar, text="Export Final Product", command=self.export).pack(side="left")
-        ttk.Button(toolbar, text="Bake & Run  F5", command=self.bake_run).pack(side="left", padx=8)
-        ttk.Label(toolbar, text="Mode").pack(side="left", padx=(12, 4))
-        selector = ttk.Combobox(toolbar, textvariable=self.mode, values=MODES, width=12, state="readonly")
-        selector.pack(side="left")
-        selector.bind("<<ComboboxSelected>>", self._mode_changed)
+        ttk.Button(toolbar, text="\u25b6  Run  F5", style="Accent.TButton", command=self.bake_run).pack(side="left", padx=8)
 
-        self.body = ttk.Panedwindow(self.root, orient="horizontal")
-        self.body.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        self.scene_frame = ttk.Frame(self.body)
-        self.editor_frame = ttk.Frame(self.body)
-        if self.mode.get() in ("2D Grid", "Hybrid"):
-            self.body.add(self.scene_frame, weight=2)
-            self._build_scene()
-        if self.mode.get() in ("Code Only", "Hybrid"):
-            self.body.add(self.editor_frame, weight=3)
-            self._build_editor()
+        self.editor_frame = ttk.Frame(self.root)
+        self.editor_frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        self._build_editor()
         console_frame = ttk.LabelFrame(self.root, text="Console / Diagnostics", padding=5)
         console_frame.pack(fill="x", padx=8, pady=(0, 8))
-        self.console = tk.Text(console_frame, height=6, state="disabled", wrap="word", background="#171923", foreground="#e4e4ed")
+        self.console = tk.Text(console_frame, height=6, state="disabled", wrap="word", background=FIELD, foreground=FG, font=("Consolas", 10), relief="flat")
         self.console.pack(fill="x")
         self.console.tag_configure("error", foreground="#ff8a80")
 
     def _build_editor(self):
         outer = ttk.Frame(self.editor_frame)
         outer.pack(fill="both", expand=True)
-        self.gutter = tk.Text(outer, width=5, padx=4, takefocus=0, state="disabled", background="#272936", foreground="#999bad", wrap="none")
+        self.gutter = tk.Text(outer, font=CODE_FONT, relief="flat", width=5, padx=4, takefocus=0, state="disabled", background="#272936", foreground="#999bad", wrap="none")
         self.gutter.pack(side="left", fill="y")
-        self.editor = tk.Text(outer, undo=True, wrap="none", background="#1e2030", foreground="#e4e4ed", insertbackground="white")
+        self.editor = tk.Text(outer, font=CODE_FONT, relief="flat", padx=8, undo=True, wrap="none", background="#1e2030", foreground="#e4e4ed", insertbackground="white")
         self.editor.pack(side="left", fill="both", expand=True)
         scroll = ttk.Scrollbar(outer, orient="vertical", command=self._scroll_editor)
         scroll.pack(side="right", fill="y")
@@ -139,9 +144,30 @@ class CakeEditor:
         self.editor.tag_configure("comment", foreground="#7f879e")
         self.editor.insert("1.0", self.project.source)
         self.editor.bind("<KeyRelease>", self._editor_changed)
-        self.editor.bind("<F5>", lambda _event: self.bake_run())
+        self.editor.bind("<Tab>", self._insert_tab)
+        self.editor.bind("<Return>", self._auto_indent)
+        self.editor.bind("<Control-o>", lambda _e: self.open_file() or "break")
+        # keep line numbers in step with mouse-wheel and keyboard scrolling
+        self.editor.configure(yscrollcommand=lambda first, last: (
+            scroll.set(first, last), self.gutter.yview_moveto(first)))
         self._update_gutter()
         self._highlight()
+
+    def _insert_tab(self, _event):
+        self.editor.insert("insert", "    ")
+        return "break"
+
+    def _auto_indent(self, _event):
+        line = self.editor.get("insert linestart", "insert")
+        indent = line[:len(line) - len(line.lstrip(" "))]
+        words = line.split()
+        if words and (words[0] in ("recipe", "on_prep", "on_bake", "on_plate", "on_input", "else", "repeat", "while")
+                      or words[-1] == "then"):
+            indent += "    "
+        self.editor.insert("insert", "\n" + indent)
+        self.editor.see("insert")
+        self._editor_changed()
+        return "break"
 
     def _scroll_editor(self, *args):
         self.editor.yview(*args)
@@ -175,140 +201,6 @@ class CakeEditor:
         for match in re.finditer(r"--[^\n]*", content):
             self.editor.tag_add("comment", f"1.0+{match.start()}c", f"1.0+{match.end()}c")
 
-    def _build_scene(self):
-        top = ttk.Frame(self.scene_frame, padding=5)
-        top.pack(fill="x")
-        ttk.Label(top, text="Scene grid - drag an image or click to place").pack(side="left")
-        self.scene_layer = tk.StringVar(value="0")
-        self.scene_tag = tk.StringVar(value="")
-        self.scene_solid = tk.BooleanVar(value=False)
-        ttk.Label(top, text="Layer").pack(side="left", padx=(10, 2))
-        ttk.Entry(top, textvariable=self.scene_layer, width=4).pack(side="left")
-        ttk.Checkbutton(top, text="Solid", variable=self.scene_solid).pack(side="left", padx=5)
-        ttk.Label(top, text="Tag").pack(side="left", padx=(4, 2))
-        ttk.Entry(top, textvariable=self.scene_tag, width=10).pack(side="left")
-        self.asset_choice = tk.StringVar(value="")
-        self.asset_picker = ttk.Combobox(top, textvariable=self.asset_choice, state="readonly", width=24)
-        self.asset_picker.pack(side="right")
-        self._refresh_assets()
-        scene_body = ttk.Panedwindow(self.scene_frame, orient="horizontal")
-        scene_body.pack(fill="both", expand=True)
-        palette = ttk.Frame(scene_body, padding=4)
-        scene_body.add(palette, weight=0)
-        ttk.Label(palette, text="Image assets").pack(anchor="w")
-        self.asset_list = tk.Listbox(palette, width=20, exportselection=False, background="#1e2030", foreground="#e4e4ed")
-        self.asset_list.pack(fill="y", expand=True)
-        self.asset_list.bind("<ButtonPress-1>", self._start_scene_drag)
-        self.asset_list.bind("<ButtonRelease-1>", self._finish_scene_drag)
-        self.scene = tk.Canvas(scene_body, background="#24283a", highlightthickness=0)
-        scene_body.add(self.scene, weight=1)
-        self.scene.bind("<Configure>", lambda _event: self._draw_grid())
-        self.scene.bind("<Button-1>", self._place_scene_sprite)
-        ttk.Label(self.scene_frame, text="Scene placements are generated as ordinary Cake code.", padding=5).pack(anchor="w")
-        self._draw_grid()
-        self._sync_scene_from_source()
-
-    def _refresh_assets(self):
-        if not hasattr(self, "asset_picker") or not self.asset_picker.winfo_exists():
-            return
-        asset_dir = os.path.join(self.project.workspace, "assets")
-        try:
-            assets = sorted(name for name in os.listdir(asset_dir) if os.path.splitext(name)[1].lower() in ASSET_EXTENSIONS[:4])
-        except OSError:
-            assets = []
-        self.asset_picker["values"] = assets
-        if assets and self.asset_choice.get() not in assets:
-            self.asset_choice.set(assets[0])
-        if hasattr(self, "asset_list") and self.asset_list.winfo_exists():
-            self.asset_list.delete(0, "end")
-            for asset in assets:
-                self.asset_list.insert("end", asset)
-
-    def _start_scene_drag(self, event):
-        index = self.asset_list.nearest(event.y)
-        if index < 0 or index >= self.asset_list.size():
-            return
-        filename = self.asset_list.get(index)
-        self.asset_list.selection_clear(0, "end")
-        self.asset_list.selection_set(index)
-        self.asset_choice.set(filename)
-        self._scene_drag_asset = filename
-
-    def _finish_scene_drag(self, _event):
-        filename = getattr(self, "_scene_drag_asset", None)
-        self._scene_drag_asset = None
-        if not filename:
-            return
-        pointer_x, pointer_y = self.root.winfo_pointerxy()
-        x = pointer_x - self.scene.winfo_rootx()
-        y = pointer_y - self.scene.winfo_rooty()
-        if 0 <= x < self.scene.winfo_width() and 0 <= y < self.scene.winfo_height():
-            self._place_asset_at(filename, x, y)
-
-    def _draw_grid(self):
-        if not hasattr(self, "scene") or not self.scene.winfo_exists():
-            return
-        self.scene.delete("grid")
-        width, height = self.scene.winfo_width(), self.scene.winfo_height()
-        for x in range(0, width, 32):
-            self.scene.create_line(x, 0, x, height, fill="#353a50", tags="grid")
-        for y in range(0, height, 32):
-            self.scene.create_line(0, y, width, y, fill="#353a50", tags="grid")
-        self.scene.tag_lower("grid")
-
-    def _place_scene_sprite(self, event):
-        filename = self.asset_choice.get()
-        if not filename:
-            self._log("Import an image asset before placing a sprite.")
-            return
-        self._place_asset_at(filename, event.x, event.y)
-
-    def _place_asset_at(self, filename, screen_x, screen_y):
-        try:
-            layer = int(self.scene_layer.get()) if hasattr(self, "scene_layer") else 0
-        except ValueError:
-            self._log("Scene layer must be an integer.", error=True)
-            return
-        x, y = (screen_x // 32) * 32, (screen_y // 32) * 32
-        self._scene_counter += 1
-        variable = f"scene_sprite_{self._scene_counter}"
-        asset = ("assets/" + filename).replace("\\", "/")
-        solid = self.scene_solid.get() if hasattr(self, "scene_solid") else False
-        tag = self.scene_tag.get() if hasattr(self, "scene_tag") else ""
-        snippet = (
-            f"slice {variable} = sprite.create({json.dumps(asset)}, {x}, {y}, 32, 32)\n"
-            f"{variable}.layer = {layer}\n"
-            f"{variable}.solid = {'true' if solid else 'false'}\n"
-            f"{variable}.tag = {json.dumps(tag)}"
-        )
-        if hasattr(self, "editor") and self.editor.winfo_exists():
-            source = self.editor.get("1.0", "end-1c")
-            self.editor.insert("end-1c", "\n" + snippet + "\n")
-            self._editor_changed()
-        else:
-            self.project.save_source(self.project.source.rstrip() + "\n" + snippet + "\n")
-        self.scene.create_rectangle(x, y, x + 32, y + 32, outline="#f3bd70", tags="placed")
-        self.scene.create_text(x + 16, y + 16, text=filename[:5], fill="#f3bd70", tags="placed")
-        self._log(f"Placed {filename} at ({x}, {y})")
-
-    def _sync_scene_from_source(self):
-        if not hasattr(self, "scene") or not self.scene.winfo_exists():
-            return
-        source = self.editor.get("1.0", "end-1c") if hasattr(self, "editor") and self.editor.winfo_exists() else self.project.source
-        pattern = r'slice scene_sprite_(\d+) = sprite\.create\("((?:\\.|[^"\\])*)",\s*(\d+),\s*(\d+),\s*\d+,\s*\d+\)'
-        for match in re.finditer(pattern, source):
-            self._scene_counter = max(self._scene_counter, int(match.group(1)))
-            filename = json.loads('"' + match.group(2) + '"').removeprefix("assets/")
-            x, y = int(match.group(3)), int(match.group(4))
-            self.scene.create_rectangle(x, y, x + 32, y + 32, outline="#f3bd70", tags="placed")
-            self.scene.create_text(x + 16, y + 16, text=filename[:5], fill="#f3bd70", tags="placed")
-
-    def _mode_changed(self, _event=None):
-        if not self.save():
-            return
-        self.project.metadata["editor_mode"] = self.mode.get()
-        self._build_workspace()
-
     def _back_to_hub(self):
         if not self.save():
             return
@@ -323,7 +215,6 @@ class CakeEditor:
             source = self.editor.get("1.0", "end-1c")
         else:
             source = self.project.source
-        self.project.metadata["editor_mode"] = self.mode.get()
         try:
             self.project.save_source(source)
             self.project.save()
@@ -349,7 +240,6 @@ class CakeEditor:
                 self._log(f"Imported {imported}")
             except (OSError, CakeArchiveError) as error:
                 self._log(str(error), error=True)
-        self._refresh_assets()
 
     def export(self):
         if not self.project:
